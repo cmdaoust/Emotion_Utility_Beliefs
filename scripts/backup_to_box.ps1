@@ -168,8 +168,8 @@ try {
                 $job.Local, $remote, $false, $false,
                 [WinSCP.SynchronizationCriteria]::Size, $transfer)
             $todo = @($diffs | Where-Object {
-                $_.Action -eq [WinSCP.ComparisonDifferenceAction]::UploadNew -or
-                $_.Action -eq [WinSCP.ComparisonDifferenceAction]::UploadUpdate })
+                $_.Action -eq [WinSCP.SynchronizationAction]::UploadNew -or
+                $_.Action -eq [WinSCP.SynchronizationAction]::UploadUpdate })
             $n = $todo.Count
 
             if ($n -eq 0) {
@@ -180,7 +180,7 @@ try {
 
             Write-Host ("    {0} file(s) to send:" -f $n)
             foreach ($d in $todo) {
-                $tag = if ($d.Action -eq [WinSCP.ComparisonDifferenceAction]::UploadNew) { 'new    ' } else { 'changed' }
+                $tag = if ($d.Action -eq [WinSCP.SynchronizationAction]::UploadNew) { 'new    ' } else { 'changed' }
                 Write-Host ("      {0}  {1}  ({2:N0} KB)" -f $tag,
                     (Split-Path $d.Local.FileName -Leaf), [math]::Ceiling($d.Local.Length / 1KB))
             }
