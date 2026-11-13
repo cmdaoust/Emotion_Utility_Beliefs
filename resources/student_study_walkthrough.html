@@ -335,7 +335,7 @@ textarea {
   // ---------- screens ----------
   // which version of the information pages to show: 'noStrategy' (timing group) or 'strategy'
   let group = 'noStrategy';
-  const GROUP_HELP = 'Participants are allocated to one of two versions. The strategy version adds a tip to each information page on how they can regulate their emotional response.';
+  const GROUP_HELP = 'Participants are allocated to one of two versions. The strategy version adds a page after each information page on how they could watch the videos, with two questions to check they understood it.';
 
   const delayNote = (study, demo) => `Continue appears after ${study} s in the study (${demo} s here).`;
 
@@ -374,7 +374,7 @@ textarea {
     const cont = contButton(api, false);
     api.el.append(P(text, extra.cls || ''), cont);
     api.after(demo * 1000, () => reveal(cont));
-  }, { note: study === demo ? `Continue appears after ${study} s.` : delayNote(study, demo) });
+  }, { note: (extra.note ? extra.note + ' ' : '') + (study === demo ? `Continue appears after ${study} s.` : delayNote(study, demo)) });
 
   const TOLD = 'I was told that experiencing intense emotions while watching the upcoming set of videos would ___ my performance on the task.';
 
@@ -393,6 +393,29 @@ textarea {
   }, { note: 'Comprehension check: a wrong answer to the "I was told" question sends the participant back to the information page.', skipValue: true });
 
   const incorrect = () => timedText(`You answered the following question incorrectly:\n\n"${TOLD}"\n\nOn the next page you will see the information again. Please read it carefully, then answer the questions again.`, 2, 2);
+
+  // ----- strategy group only: how they could watch the videos -----
+  // page text, question and answer per block as in instructions_strategy_*.xlsx
+  const CHOICE_Q = 'I was told that how I watch the videos is ___.';
+
+  const strategyQuestions = b => show(api => {
+    const ans = {};
+    const cont = el('button', { class: 'cont', type: 'button', text: 'Click to continue', onclick: () => {
+      const wrong = [];
+      if (ans.choice !== 'Up to me') wrong.push(CHOICE_Q);
+      if (ans.way !== b.strategyCorrect) wrong.push(b.strategyQuestion);
+      api.finish(wrong);
+    } });
+    cont.hidden = true;
+    const check = () => { if (ans.choice && ans.way) reveal(cont); };
+    api.el.append(
+      P('Please answer the following questions:'),
+      el('div', { class: 'group' }, P(CHOICE_Q), rating(['Up to me', 'Decided by the researchers'], { radio: true, label: 'Who decides how you watch' }, v => { ans.choice = v; check(); })),
+      el('div', { class: 'group' }, P(b.strategyQuestion), rating(['As if I were there', 'As I normally would', 'As if from far away'], { radio: true, label: 'How you could watch' }, v => { ans.way = v; check(); })),
+      cont);
+  }, { note: `Strategy group only. Both answers must be correct, or the participant sees the page on how to watch again. In this block the answers are "Up to me" and "${b.strategyCorrect}".`, skipValue: [] });
+
+  const strategyIncorrect = wrong => timedText(`You answered the following question${wrong.length > 1 ? 's' : ''} incorrectly:\n\n${wrong.map(q => `"${q}"`).join('\n\n')}\n\nOn the next page you will see the information again. Please read it carefully, then answer the questions again.`, 2, 2);
 
   const affectNow = () => show(api => {
     const cont = contButton(api, false); const ans = {};
@@ -659,27 +682,31 @@ textarea {
   }, { auto: true, note: 'Break: 60 s countdown in the study (5 s here).' });
 
   // ----- the three blocks -----
-  // information pages as in instructions_timing_*.xlsx; the strategy version (instructions_strategy_*.xlsx) adds the tip
+  // information pages as in instructions_timing_*.xlsx; the strategy version (instructions_strategy_*.xlsx)
+  // adds the page on how to watch (strategy), with its question and correct answer
   const BLOCKS = [
     {
       section: 'Block 1: Emotion-Neutral', label: 'Emotion-Neutral', taskName: 'colour Stroop task', task: colourStroop, told: 'Have no effect on',
       about: 'Participants are told intense emotions will have no effect on their performance, then do the colour Stroop task: respond to the ink colour of a colour word while ignoring the word.',
-      tipNote: 'tells participants they do not need to do anything in particular while watching',
-      tip: 'You do not need to do anything in particular while watching. Simply watch each video as you normally would, and pay attention to what happens in it.',
+      strategyNote: "says they can simply watch as they normally would if they don't want to influence their emotional response",
+      strategy: "It's up to you how you watch the videos. If you don't want to influence your emotional response to the videos, you can simply watch them as you normally would and pay attention to what happens in them.",
+      strategyCorrect: 'As I normally would', strategyQuestion: "I was told that, if I didn't want to influence my emotional response, I could watch the videos ___.",
       instructions: 'You are about to watch a set of emotional videos. Immediately afterwards, you will complete a task in which colour words such as RED, GREEN or BLUE appear in different ink colours, and you respond to the ink colour while ignoring the word. The better you do, the larger your financial reward.\n\nResearch has found that intense emotions raise arousal and release adrenaline, but this neither sharpens nor disrupts the ability to ignore distractions, the skill this task depends on.\n\nThis means that experiencing intense emotions while watching the upcoming set of videos will have no effect on your performance on the task.',
     },
     {
       section: 'Block 2: Emotion-Beneficial', label: 'Emotion-Beneficial', taskName: 'emotional face task', task: faceTask, told: 'Improve',
       about: 'Participants are told intense emotions will improve their performance, then do the emotional face task: say whether a face is fearful or happy while ignoring the emotion word written across it.',
-      tipNote: 'suggests a way to feel more intensely: watch each video as if you were there',
-      tip: 'One way to increase the intensity of your emotional response is to watch each video as if you were there. Imagine the events unfolding right in front of you, and focus on what the people in the video are seeing, hearing and feeling.',
+      strategyNote: "suggests that, if they wanted to feel more intensely, they could watch each video as if they were there",
+      strategy: "It's up to you how you watch the videos. If you wanted to increase the intensity of your emotional response, you could watch each video as if you were there. For example, you might imagine the events unfolding right in front of you and focus on what the people in the video are seeing, hearing and feeling.",
+      strategyCorrect: 'As if I were there', strategyQuestion: 'I was told that, if I wanted to increase my emotional response, I could watch the videos ___.',
       instructions: 'You are about to watch a set of emotional videos. Immediately afterwards, you will complete a task in which you identify the emotion shown in photographs of faces as quickly and accurately as you can. The better you do, the larger your financial reward.\n\nResearch has found that intense emotions raise arousal and release adrenaline, which sharpens the ability to read facial expressions, the skill this task depends on.\n\nThis means that experiencing intense emotions while watching the upcoming set of videos will improve your performance on the task.',
     },
     {
       section: 'Block 3: Emotion-Costly', label: 'Emotion-Costly', taskName: 'block-sequence memory task', task: corsiTask, told: 'Impair',
       about: 'Participants are told intense emotions will impair their performance, then do the block-sequence memory task (Corsi blocks): click the blocks in the order they flashed.',
-      tipNote: 'suggests a way to feel less intensely: watch each video as if from far away',
-      tip: 'One way to reduce the intensity of your emotional response is to watch each video as if from far away. Imagine the events unfolding at a distance, and focus on them as a neutral observer would.',
+      strategyNote: "suggests that, if they wanted to feel less intensely, they could watch each video as if from far away",
+      strategy: "It's up to you how you watch the videos. If you wanted to reduce the intensity of your emotional response, you could watch each video as if from far away. For example, you might imagine the events unfolding at a distance and look at them as a neutral observer would.",
+      strategyCorrect: 'As if from far away', strategyQuestion: 'I was told that, if I wanted to reduce my emotional response, I could watch the videos ___.',
       instructions: 'You are about to watch a set of emotional videos. Immediately afterwards, you will complete a task in which a set of blocks flash red one at a time and you click them in the same order. The sequences get longer as you go. The better you do, the larger your financial reward.\n\nResearch has found that intense emotions raise arousal and release adrenaline, which disrupts the ability to hold a sequence in memory, the skill this task depends on.\n\nThis means that experiencing intense emotions while watching the upcoming set of videos will impair your performance on the task.',
     },
   ];
@@ -691,8 +718,8 @@ textarea {
       el('ul', {},
         el('li', { text: b.about }),
         el('li', { text: group === 'strategy'
-          ? `You are seeing the strategy version: the information page also ${b.tipNote}.`
-          : `You are seeing the no-strategy version. In the strategy version, the information page also ${b.tipNote}.` }),
+          ? `You are seeing the strategy version: after the information page and its questions, a page on how to watch the videos ${b.strategyNote}, followed by two questions about it.`
+          : `You are seeing the no-strategy version. In the strategy version, a page after the information page ${b.strategyNote}, followed by two questions about it.` }),
         n === 1
           ? el('li', { text: 'Every block has the same steps: an information page and questions, a set of videos with ratings after each one (40 videos in the study; two here), questions about the videos, the cognitive task and a short break.' })
           : el('li', { text: 'The steps before the task are the same as in block 1, with a new information page and a new set of videos.' }),
@@ -704,11 +731,17 @@ textarea {
     section(b.section);
     await blockCard(b, n);
     for (;;) {
-      await timedText(group === 'strategy' ? `${b.instructions}
-
-${b.tip}` : b.instructions, 20, 3, { cls: 'left' });
+      await timedText(b.instructions, 20, 3, { cls: 'left' });
       if (await questions(b.told)) break;
       await incorrect();
+    }
+    if (group === 'strategy') {
+      for (;;) {
+        await timedText(b.strategy, 10, 3, { cls: 'left', note: 'Strategy group only.' });
+        const wrong = await strategyQuestions(b);
+        if (!wrong.length) break;
+        await strategyIncorrect(wrong);
+      }
     }
     await affectNow();
     await timedText('Ready to begin?', 1, 1, { cls: 'lg' });
