@@ -159,15 +159,58 @@ try {
         Write-Host ("    From: {0}" -f $job.Local)
         Write-Host ("    To:   Box{0}" -f $remote)
         try {
-            # Remote mode, removeFiles = $false, mirror = $false:
-            # upload new or changed files only, never delete anything.
-            $result = $session.SynchronizeDirectories(
+            # Work out what needs sending first. Remote mode,
+            # removeFiles = $false, mirror = $false: only new or changed
+            # files get uploaded, nothing is ever deleted.
+            Write-Host '    Checking which files need sending...'
+            $diffs = $session.CompareDirectories(
                 [WinSCP.SynchronizationMode]::Remote,
                 $job.Local, $remote, $false, $false,
                 [WinSCP.SynchronizationCriteria]::Size, $transfer)
-            $result.Check()
-            foreach ($u in $result.Uploads) { Write-Host ("    uploaded {0}" -f (Split-Path $u.FileName -Leaf)) }
-            $summary += ("{0}: {1} file(s) uploaded" -f $job.Label, $result.Uploads.Count)
+            $todo = @($diffs | Where-Object {
+                $_.Action -eq [WinSCP.SynchronizationAction]::UploadNew -or
+                $_.Action -eq [WinSCP.SynchronizationAction]::UploadUpdate })
+            $n = $todo.Count
+
+            if ($n -eq 0) {
+                Write-Host '    Nothing new to send: Box is already up to date.' -ForegroundColor Green
+                $summary += ("{0}: already up to date" -f $job.Label)
+                continue
+            }
+
+            Write-Host ("    {0} file(s) to send:" -f $n)
+            foreach ($d in $todo) {
+                $tag = if ($d.Action -eq [WinSCP.SynchronizationAction]::UploadNew) { 'new    ' } else { 'changed' }
+                Write-Host ("      {0}  {1}  ({2:N0} KB)" -f $tag,
+                    (Split-Path $d.Local.FileName -Leaf), [math]::Ceiling($d.Local.Length / 1KB))
+            }
+            Write-Host ''
+
+            $sent = 0
+            $bad  = 0
+            for ($i = 0; $i -lt $n; $i++) {
+                $d    = $todo[$i]
+                $name = Split-Path $d.Local.FileName -Leaf
+                $left = $n - $i - 1
+                try {
+                    $r = $d.Resolve($session, $transfer)
+                    if ($r -and $r.Error) { throw $r.Error }
+                    $sent++
+                    Write-Host ("    [{0}/{1}] sent    {2}   ({3} left)" -f ($i + 1), $n, $name, $left)
+                }
+                catch {
+                    $bad++
+                    Write-Host ("    [{0}/{1}] FAILED  {2}   ({3} left): {4}" -f ($i + 1), $n, $name, $left, $_.Exception.Message) -ForegroundColor Red
+                }
+            }
+
+            if ($bad -gt 0) {
+                $failed  += $job.Label
+                $summary += ("{0}: {1} sent, {2} FAILED" -f $job.Label, $sent, $bad)
+            }
+            else {
+                $summary += ("{0}: {1} file(s) uploaded" -f $job.Label, $sent)
+            }
         }
         catch {
             $failed  += $job.Label
